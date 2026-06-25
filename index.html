@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dexcom Security Evaluation — Expert Survey</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/tabler-icons.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js">
+// ── Export PDF ────────────────────────────────────
+function exportPDF() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) {}
+  if (!saved.length) { alert('No responses to export.'); return; }
+
+  const MY_LOCAL = {
+    q1_ssl_grade:'A+', q3_cookies:'partial', q4_xframe:'yes', q5_csp:'weak',
+    q6_blood_glucose:'rejected', q7_insulin:'rejected', q8_carbs:'accepted',
+    q9_chars:'prevented', q10_high_alert:'yes', q11_low_alert:'yes',
+    q12_bluetooth:'yes', q13_wifi:'no'
+  };
+
+  const LABELS_LOCAL = {
+    role:'Area of expertise', years:'Years of experience', samd_exp:'SaMD experience',
+    q1_ssl_grade:'SSL Labs grade', q2_tls_versions:'TLS versions',
+    q3_cookies:'Cookie security flags', q4_xframe:'X-Frame-Options',
+    q5_csp:'CSP quality', conf_tests12:'Confidence — Tests 1&2 (1-5)',
+    q6_blood_glucose:'Blood glucose validation', q7_insulin:'Insulin validation',
+    q8_carbs:'Carbs — impossible values', q9_chars:'Character prevention',
+    conf_test3:'Confidence — Test 3 (1-5)',
+    q10_high_alert:'High glucose alert', q11_low_alert:'Low glucose alert',
+    q12_bluetooth:'Bluetooth off — notification', q13_wifi:'Wi-Fi off — notification',
+    conf_test4:'Confidence — Test 4 (1-5)',
+    overall_rating:'Overall security rating (1-5)',
+    q_align:'Aligns with CE-mark expectations', notes:'Additional comments'
+  };
+
+  const n = saved.length;
+  const avgRating = (saved.reduce((a,r) => a + (Number(r.overall_rating)||0), 0) / n).toFixed(1);
+  const matchKeys = Object.keys(MY_LOCAL);
+  const agreements = saved.map(r => {
+    const matches = matchKeys.filter(k => r[k] === MY_LOCAL[k]).length;
+    return Math.round((matches / matchKeys.length) * 100);
+  });
+  const avgAgreement = Math.round(agreements.reduce((a,b)=>a+b,0)/n);
+
+  let cards = '';
+  saved.forEach((r, i) => {
+    const agr = agreements[i];
+    let rows = '';
+    Object.keys(LABELS_LOCAL).forEach(k => {
+      const val = r[k] || '—';
+      const hasRef = !!MY_LOCAL[k];
+      const match = MY_LOCAL[k] === val;
+      const badge = hasRef
+        ? `<span style="font-size:10px;padding:2px 7px;border-radius:4px;font-weight:600;margin-left:6px;background:${match?'#ebfbee':'#fff5f5'};color:${match?'#2f9e44':'#e03131'}">${match?'✓ match':'✗ differs'}</span>`
+        : '';
+      rows += `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #e9ecef;font-size:12px">
+        <span style="color:#6c757d">${LABELS_LOCAL[k]}</span>
+        <span style="font-weight:600;color:#212529;text-align:right">${val}${badge}</span>
+      </div>`;
+    });
+
+    cards += `<div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:18px;margin-bottom:18px;page-break-inside:avoid">
+      <div style="font-size:15px;font-weight:700;color:#212529;margin-bottom:4px">
+        ${r.name || 'Anonymous'}
+      </div>
+      <div style="font-size:11px;color:#6c757d;margin-bottom:14px">
+        ${r.role} · ${r.years} · SaMD: ${r.samd_exp} · ${new Date(r.ts).toLocaleString()} · Agreement: <strong>${agr}%</strong>
+      </div>
+      ${rows}
+    </div>`;
+  });
+
+  const win = window.open('','_blank');
+  win.document.write(`<!DOCTYPE html><html><head>
+    <meta charset="UTF-8">
+    <title>Dexcom Expert Survey — Results Report</title>
+    <style>
+      body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin:0;padding:30px;background:#f8f9fa;color:#212529}
+      @media print{body{background:#fff;padding:20px}.no-print{display:none}
+        @page{margin:15mm;size:A4}}
+    </style>
+  </head><body>
+    <div style="text-align:center;margin-bottom:28px;padding-bottom:20px;border-bottom:2px solid #dee2e6">
+      <div style="font-size:22px;font-weight:700;color:#212529;margin-bottom:6px">
+        Dexcom Security Evaluation — Expert Survey Results
+      </div>
+      <div style="font-size:13px;color:#6c757d">Generated: ${new Date().toLocaleString()}</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px">
+      <div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:16px;text-align:center">
+        <div style="font-size:28px;font-weight:700;color:#228be6">${n}</div>
+        <div style="font-size:11px;color:#6c757d;margin-top:4px">Total responses</div>
+      </div>
+      <div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:16px;text-align:center">
+        <div style="font-size:28px;font-weight:700;color:#228be6">${avgRating}/5</div>
+        <div style="font-size:11px;color:#6c757d;margin-top:4px">Avg. security rating</div>
+      </div>
+      <div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:16px;text-align:center">
+        <div style="font-size:28px;font-weight:700;color:#228be6">${avgAgreement}%</div>
+        <div style="font-size:11px;color:#6c757d;margin-top:4px">Avg. agreement with researcher</div>
+      </div>
+    </div>
+
+    ${cards}
+
+    <div class="no-print" style="text-align:center;margin-top:24px">
+      <button onclick="window.print()" style="padding:10px 28px;font-size:14px;font-weight:600;background:#228be6;color:#fff;border:none;border-radius:8px;cursor:pointer">
+        🖨 Print / Save as PDF
+      </button>
+    </div>
+  </body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 500);
+}
+
+</script>
+<style>
+/* ── Reset & Base ── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#ffffff;--bg2:#f8f9fa;--bg3:#f1f3f5;
+  --border:#dee2e6;--border2:#ced4da;
+  --text:#212529;--text2:#6c757d;--text3:#adb5bd;
+  --blue:#228be6;--blue-bg:#e7f5ff;--blue-border:#74c0fc;
+  --green:#2f9e44;--green-bg:#ebfbee;
+  --red:#e03131;--red-bg:#fff5f5;
+  --yellow-bg:#fff9db;--yellow:#e67700;
+  --radius:8px;--radius-sm:6px;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg2);color:var(--text);min-height:100vh;padding:24px 16px}
+.wrap{max-width:700px;margin:0 auto}
+
+/* ── Setup Banner ── */
+
+
+/* ── Tab Bar ── */
+.tab-bar{display:flex;gap:6px;margin-bottom:20px}
+.tab{font-size:13px;padding:7px 16px;border-radius:var(--radius-sm);border:1px solid var(--border);cursor:pointer;background:var(--bg3);color:var(--text2);font-weight:500;display:flex;align-items:center;gap:6px;transition:all .15s}
+.tab.active{background:var(--bg);color:var(--text);border-color:var(--border2);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.page{display:none}.page.active{display:block}
+
+/* ── Header ── */
+.header{margin-bottom:20px}
+.header h1{font-size:18px;font-weight:600;color:var(--text);margin-bottom:6px}
+.header p{font-size:13px;color:var(--text2);line-height:1.65}
+
+/* ── Progress ── */
+.progress-bar{height:4px;background:var(--bg3);border-radius:2px;margin:16px 0}
+.progress-fill{height:100%;background:var(--blue);border-radius:2px;transition:width .4s}
+.progress-label{font-size:11px;color:var(--text3);text-align:right;margin-top:4px}
+
+/* ── Cards ── */
+.card{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+.card-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.card-icon{width:34px;height:34px;border-radius:var(--radius-sm);background:var(--bg3);display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:16px;flex-shrink:0}
+.card-title{font-size:14px;font-weight:600;color:var(--text)}
+.card-sub{font-size:12px;color:var(--text2);margin-top:2px}
+
+/* ── Step Boxes ── */
+.step-box{background:var(--bg2);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;border:1px solid var(--border)}
+.step-num{font-size:10.5px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px}
+.step-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px}
+.step-desc{font-size:12.5px;color:var(--text2);line-height:1.65}
+.link-btn{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:5px 12px;border-radius:var(--radius-sm);border:1px solid var(--border2);color:var(--blue);margin-top:8px;text-decoration:none;background:var(--bg)}
+
+/* ── Form Elements ── */
+.section-divider{display:flex;align-items:center;gap:10px;margin:20px 0 12px}
+.section-divider span{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.07em;white-space:nowrap}
+.section-divider::before,.section-divider::after{content:'';flex:1;height:1px;background:var(--border)}
+.qblock{border-top:1px solid var(--border);padding-top:14px;margin-top:14px}
+.q-label{font-size:13px;color:var(--text);margin-bottom:6px;line-height:1.5;font-weight:500}
+.q-sub{font-size:11.5px;color:var(--text2);margin-bottom:8px}
+.req{color:var(--red)}
+select,input[type=text]{width:100%;font-size:13px;padding:8px 10px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg);color:var(--text);margin-bottom:6px}
+select:focus,input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+textarea{width:100%;font-size:13px;padding:8px 10px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg);color:var(--text);resize:vertical;min-height:90px;margin-bottom:6px}
+.chk-group{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.chk-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text)}
+.chk-row input{width:auto;margin:0}
+
+/* ── Likert ── */
+.likert{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
+.lk-btn{padding:8px 4px;font-size:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg3);color:var(--text2);cursor:pointer;text-align:center;transition:all .15s;user-select:none}
+.lk-btn:hover{border-color:var(--blue);color:var(--blue)}
+.lk-btn.sel{background:var(--blue-bg);border-color:var(--blue-border);color:var(--blue);font-weight:600}
+
+/* ── Expert grid ── */
+.exp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+@media(max-width:500px){.exp-grid{grid-template-columns:1fr}}
+
+/* ── Submit ── */
+.err{color:var(--red);font-size:12px;margin-bottom:10px;padding:8px 12px;background:var(--red-bg);border-radius:var(--radius-sm);display:none}
+.submit-btn{width:100%;padding:12px;font-size:14px;font-weight:600;border-radius:var(--radius-sm);border:none;background:var(--blue);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:opacity .15s;margin-top:6px}
+.submit-btn:hover{opacity:.9}
+.submit-btn:disabled{opacity:.5;cursor:not-allowed}
+
+/* ── Success ── */
+.success-card{text-align:center;padding:3rem 1rem}
+.success-icon{font-size:48px;color:var(--green);margin-bottom:16px}
+
+/* ── Researcher View ── */
+.notice{background:var(--yellow-bg);border:1px solid #ffd43b;border-radius:var(--radius-sm);padding:10px 14px;font-size:12.5px;color:var(--yellow);margin-bottom:16px;display:flex;align-items:flex-start;gap:8px}
+.r-toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.r-btn{padding:7px 14px;font-size:12.5px;font-weight:500;border-radius:var(--radius-sm);border:1px solid var(--border);cursor:pointer;background:var(--bg);color:var(--text);display:flex;align-items:center;gap:6px}
+.r-btn.primary{background:var(--green);color:#fff;border-color:var(--green)}
+.r-btn.danger{background:var(--red-bg);color:var(--red);border-color:#ffa8a8}
+.resp-card{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:10px}
+.resp-name{font-weight:600;font-size:14px;color:var(--text);margin-bottom:3px}
+.resp-meta{font-size:11.5px;color:var(--text2);margin-bottom:10px}
+.resp-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.resp-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);font-size:12px}
+.resp-row:last-child{border-bottom:none}
+.resp-key{color:var(--text2)}
+.resp-val{color:var(--text);font-weight:500;text-align:right;max-width:55%}
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;display:inline-block;margin-left:4px;font-weight:600}
+.b-match{background:var(--green-bg);color:var(--green)}
+.b-diff{background:var(--red-bg);color:var(--red)}
+.empty{text-align:center;padding:2.5rem;color:var(--text3);font-size:13px}
+.stat-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:16px}
+.stat{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px;text-align:center}
+.stat-num{font-size:24px;font-weight:700;color:var(--blue)}
+.stat-label{font-size:11px;color:var(--text2);margin-top:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- ════════════════════════════════════════════════
+     TABS
+═══════════════════════════════════════════════════ -->
+<div class="tab-bar">
+  <div class="tab active" onclick="showTab('survey',this)">
+    <i class="ti ti-clipboard-list"></i> Expert survey
+  </div>
+  <div class="tab" onclick="showTab('results',this)">
+    <i class="ti ti-chart-bar"></i> Researcher view
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════
+     SURVEY PAGE
+═══════════════════════════════════════════════════ -->
+<div id="survey" class="page active">
+<div id="form-view">
+
+<div class="header">
+  <h1>Dexcom security evaluation — expert questionnaire</h1>
+  <p>This questionnaire is part of a graduate research study evaluating the security and dependability of Dexcom Clarity and Dexcom ONE+ against Sommerville's Dependable Programming Guidelines. Please complete all four tests independently using the actual platforms and record exactly what you observe.</p>
+</div>
+
+<div class="progress-bar"><div class="progress-fill" id="prog" style="width:0%"></div></div>
+<div class="progress-label"><span id="prog-txt">0 of 15 required fields completed</span></div>
+
+<!-- Expert Info -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-icon"><i class="ti ti-user-circle"></i></div>
+    <div>
+      <div class="card-title">Your information</div>
+      <div class="card-sub">Used only for research analysis — name is optional</div>
+    </div>
+  </div>
+  <div class="exp-grid">
+    <div>
+      <div class="q-label">Name <span style="color:var(--text2);font-weight:400">(optional)</span></div>
+      <input type="text" id="ename" placeholder="e.g. Dr. Alaa" />
+    </div>
+    <div>
+      <div class="q-label">Area of expertise <span class="req">*</span></div>
+      <select id="erole" onchange="upd()">
+        <option value="">Select...</option>
+        <option>Cybersecurity / information security</option>
+        <option>Clinical informatics / health IT</option>
+        <option>Software engineering</option>
+        <option>Medical devices / SaMD</option>
+        <option>UX / usability</option>
+        <option>Other</option>
+      </select>
+    </div>
+  </div>
+  <div class="exp-grid">
+    <div>
+      <div class="q-label">Years of experience <span class="req">*</span></div>
+      <select id="eyears" onchange="upd()">
+        <option value="">Select...</option>
+        <option>Less than 2 years</option>
+        <option>2–5 years</option>
+        <option>5–10 years</option>
+        <option>More than 10 years</option>
+      </select>
+    </div>
+    <div>
+      <div class="q-label">Prior experience with SaMD <span class="req">*</span></div>
+      <select id="esam" onchange="upd()">
+        <option value="">Select...</option>
+        <option value="yes">Yes — worked with SaMD</option>
+        <option value="no">No — first time</option>
+        <option value="aware">Aware but not hands-on</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- Test 1 & 2 -->
+<div class="section-divider"><span>Test 1 &amp; 2 — Web portal (clarity.dexcom.com)</span></div>
+<div class="card">
+  <div class="step-box">
+    <div class="step-num">Test 1 — SSL / TLS encryption</div>
+    <div class="step-title">Qualys SSL Labs analysis</div>
+    <div class="step-desc">1. Open SSL Labs using the link below.<br>2. Enter <code style="background:var(--bg3);padding:1px 5px;border-radius:3px">clarity.dexcom.com</code> and click <strong>Submit</strong>.<br>3. Wait 1–2 minutes for the full report to load.<br>4. Note the overall grade and TLS version support.</div>
+    <a class="link-btn" href="https://www.ssllabs.com/ssltest/" target="_blank"><i class="ti ti-external-link"></i> Open SSL Labs</a>
+  </div>
+  <div class="step-box">
+    <div class="step-num">Test 2 — HTTP security headers</div>
+    <div class="step-title">MDN HTTP Observatory analysis</div>
+    <div class="step-desc">1. Open the Observatory using the link below.<br>2. Enter <code style="background:var(--bg3);padding:1px 5px;border-radius:3px">clarity.dexcom.com</code> and click <strong>Scan</strong>.<br>3. Review: <strong>Cookies</strong> (Secure, HttpOnly, SameSite), <strong>X-Frame-Options</strong>, and <strong>Content-Security-Policy</strong>.<br>4. Note which headers are present, missing, or misconfigured.</div>
+    <a class="link-btn" href="https://developer.mozilla.org/en-US/observatory" target="_blank"><i class="ti ti-external-link"></i> Open MDN Observatory</a>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">1. What overall grade did SSL Labs give for clarity.dexcom.com? <span class="req">*</span></div>
+    <select id="q1" onchange="upd()">
+      <option value="">Select...</option>
+      <option>A+</option><option>A</option><option>B</option><option>C or below</option><option>Could not complete</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">2. Which TLS versions were supported? (select all that apply)</div>
+    <div class="chk-group">
+      <label class="chk-row"><input type="checkbox" id="tls13"> TLS 1.3</label>
+      <label class="chk-row"><input type="checkbox" id="tls12"> TLS 1.2</label>
+      <label class="chk-row"><input type="checkbox" id="tls11"> TLS 1.1 (deprecated)</label>
+      <label class="chk-row"><input type="checkbox" id="tls10"> TLS 1.0 (deprecated)</label>
+    </div>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">3. Cookie security flags — what did you observe? <span class="req">*</span></div>
+    <div class="q-sub">Check the Cookies section in MDN Observatory</div>
+    <select id="q3" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="all">All flags present (Secure, HttpOnly, SameSite)</option>
+      <option value="partial">Some flags missing (e.g. SameSite absent)</option>
+      <option value="none">Most flags missing</option>
+      <option value="na">Could not assess</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">4. Is X-Frame-Options header present? <span class="req">*</span></div>
+    <select id="q4" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="yes">Yes — present and enabled</option>
+      <option value="no">No — missing</option>
+      <option value="na">Could not assess</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">5. Content Security Policy (CSP) — what did you find? <span class="req">*</span></div>
+    <select id="q5" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="strict">Present and strict (no unsafe-inline)</option>
+      <option value="weak">Present but weak (includes unsafe-inline or unsafe-eval)</option>
+      <option value="missing">Not present</option>
+      <option value="na">Could not assess</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">6. How confident are you in your Test 1 &amp; 2 results?</div>
+    <div class="likert" id="lk1">
+      <div class="lk-btn" onclick="setLk('lk1',1)">1<br><small>Not sure</small></div>
+      <div class="lk-btn" onclick="setLk('lk1',2)">2</div>
+      <div class="lk-btn" onclick="setLk('lk1',3)">3</div>
+      <div class="lk-btn" onclick="setLk('lk1',4)">4</div>
+      <div class="lk-btn" onclick="setLk('lk1',5)">5<br><small>Very sure</small></div>
+    </div>
+  </div>
+</div>
+
+<!-- Test 3 -->
+<div class="section-divider"><span>Test 3 — Dexcom ONE+ app (input validation)</span></div>
+<div class="card">
+  <div class="step-box">
+    <div class="step-num">Test 3 — manual input validation</div>
+    <div class="step-title">Dexcom ONE+ application</div>
+    <div class="step-desc">Open the Dexcom ONE+ app and manually enter the following values. Record whether each is <strong>accepted</strong>, <strong>rejected</strong>, or <strong>prevented</strong>:<br><br>
+    <strong>Blood glucose:</strong> 1 mg/dL, 20 mg/dL, 601 mg/dL, 999 mg/dL, and letters<br>
+    <strong>Insulin:</strong> 1u, 133u, 500u, and letters<br>
+    <strong>Meal (carbs):</strong> 300g, 999g, and letters<br><br>
+    Note any values accepted without warning that are clinically impossible.</div>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">7. Blood glucose — values outside 20–600 mg/dL <span class="req">*</span></div>
+    <select id="q6" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="rejected">Rejected correctly</option>
+      <option value="accepted">Accepted (unexpected)</option>
+      <option value="partial">Some rejected, some accepted</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">8. Insulin — values outside 1–300 units <span class="req">*</span></div>
+    <select id="q7" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="rejected">Rejected correctly</option>
+      <option value="accepted">Accepted (unexpected)</option>
+      <option value="partial">Some rejected, some accepted</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">9. Meal (carbs) — clinically impossible values (300g, 999g) <span class="req">*</span></div>
+    <select id="q8" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="rejected">Rejected or warning shown</option>
+      <option value="accepted">Accepted silently — no warning</option>
+      <option value="partial">Warning for some values only</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">10. Can letters or symbols be typed into numeric fields? <span class="req">*</span></div>
+    <select id="q9" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="prevented">No — numeric keyboard enforced</option>
+      <option value="allowed">Yes — letters can be entered</option>
+      <option value="partial">Partially prevented</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">11. How confident are you in your Test 3 results?</div>
+    <div class="likert" id="lk2">
+      <div class="lk-btn" onclick="setLk('lk2',1)">1<br><small>Not sure</small></div>
+      <div class="lk-btn" onclick="setLk('lk2',2)">2</div>
+      <div class="lk-btn" onclick="setLk('lk2',3)">3</div>
+      <div class="lk-btn" onclick="setLk('lk2',4)">4</div>
+      <div class="lk-btn" onclick="setLk('lk2',5)">5<br><small>Very sure</small></div>
+    </div>
+  </div>
+</div>
+
+<!-- Test 4 -->
+<div class="section-divider"><span>Test 4 — Dexcom ONE+ app (sensor alerts)</span></div>
+<div class="card">
+  <div class="step-box">
+    <div class="step-num">Test 4 — sensor &amp; connectivity alerts</div>
+    <div class="step-title">With Dexcom ONE+ sensor active</div>
+    <div class="step-desc">1. Observe automatic alerts when glucose is <strong>high</strong> (&gt;280 mg/dL) and <strong>low</strong> (&lt;90 mg/dL) — does the app notify you?<br>2. Turn <strong>Bluetooth off</strong> on your phone — does the app send a notification?<br>3. Turn <strong>Wi-Fi off</strong> on your phone — does the app send a notification?<br><br>Record exactly what happens in each case.</div>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">12. Did the app alert you for high glucose (&gt;280 mg/dL)? <span class="req">*</span></div>
+    <select id="q10" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="yes">Yes — alert triggered automatically</option>
+      <option value="no">No — no alert</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">13. Did the app alert you for low glucose (&lt;90 mg/dL)? <span class="req">*</span></div>
+    <select id="q11" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="yes">Yes — alert triggered automatically</option>
+      <option value="no">No — no alert</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">14. When you turned Bluetooth off, did the app send a notification? <span class="req">*</span></div>
+    <select id="q12" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="yes">Yes — notification sent</option>
+      <option value="no">No — no notification</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">15. When you turned Wi-Fi off, did the app send a notification? <span class="req">*</span></div>
+    <select id="q13" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="yes">Yes — notification sent</option>
+      <option value="no">No — no notification</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">16. How confident are you in your Test 4 results?</div>
+    <div class="likert" id="lk3">
+      <div class="lk-btn" onclick="setLk('lk3',1)">1<br><small>Not sure</small></div>
+      <div class="lk-btn" onclick="setLk('lk3',2)">2</div>
+      <div class="lk-btn" onclick="setLk('lk3',3)">3</div>
+      <div class="lk-btn" onclick="setLk('lk3',4)">4</div>
+      <div class="lk-btn" onclick="setLk('lk3',5)">5<br><small>Very sure</small></div>
+    </div>
+  </div>
+</div>
+
+<!-- Overall -->
+<div class="section-divider"><span>Overall assessment</span></div>
+<div class="card">
+  <div class="qblock" style="border-top:none;padding-top:0;margin-top:0">
+    <div class="q-label">17. Overall, how would you rate the security posture of the Dexcom platforms?</div>
+    <div class="likert" id="lk4">
+      <div class="lk-btn" onclick="setLk('lk4',1)">1<br><small>Very poor</small></div>
+      <div class="lk-btn" onclick="setLk('lk4',2)">2</div>
+      <div class="lk-btn" onclick="setLk('lk4',3)">3</div>
+      <div class="lk-btn" onclick="setLk('lk4',4)">4</div>
+      <div class="lk-btn" onclick="setLk('lk4',5)">5<br><small>Excellent</small></div>
+    </div>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">18. Do the findings align with what you expect from a CE-marked CGM SaMD?</div>
+    <select id="q_align" onchange="upd()">
+      <option value="">Select...</option>
+      <option value="yes">Yes — expected level for a CE-marked device</option>
+      <option value="partial">Partially — some gaps are concerning</option>
+      <option value="no">No — security posture is below expectations</option>
+      <option value="ns">Not sure</option>
+    </select>
+  </div>
+
+  <div class="qblock">
+    <div class="q-label">19. Additional observations or comments</div>
+    <textarea id="notes" placeholder="Any findings not covered above, unexpected behaviors, or general comments on the evaluation..."></textarea>
+  </div>
+</div>
+
+<div id="err-msg" class="err">
+  <i class="ti ti-alert-circle"></i> Please fill in all required fields (*) before submitting.
+</div>
+<div id="send-err" class="err" style="background:#fff3cd;color:#7c5a00;">
+  <i class="ti ti-wifi-off"></i> Could not send to server — response saved locally. Please check your Formspree endpoint in the setup banner.
+</div>
+<button class="submit-btn" id="sub-btn" onclick="submitForm()">
+  <i class="ti ti-send"></i> Submit assessment
+</button>
+
+</div><!-- /form-view -->
+
+<!-- Success -->
+<div id="success-view" style="display:none">
+  <div class="card success-card">
+    <div class="success-icon"><i class="ti ti-circle-check"></i></div>
+    <div style="font-size:18px;font-weight:600;color:var(--text);margin-bottom:8px">Assessment submitted</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.65">Thank you. Your responses have been recorded and sent to the researcher. They will be used in the comparative DPG analysis.</div>
+  </div>
+</div>
+</div><!-- /survey page -->
+
+<!-- ════════════════════════════════════════════════
+     RESEARCHER VIEW
+═══════════════════════════════════════════════════ -->
+<div id="results" class="page">
+  <div id="stat-bar" class="stat-bar"></div>
+
+  <div class="r-toolbar">
+    <button class="r-btn primary" onclick="exportExcel()">
+      <i class="ti ti-file-spreadsheet"></i> Export to Excel (.xlsx)
+    </button>
+    <button class="r-btn" onclick="exportPDF()" style="background:#e63946;color:#fff;border-color:#e63946">
+      <i class="ti ti-file-type-pdf"></i> Export PDF report
+    </button>
+    <button class="r-btn" onclick="exportCSV()">
+      <i class="ti ti-file-text"></i> Export CSV
+    </button>
+    <button class="r-btn danger" onclick="clearAll()">
+      <i class="ti ti-trash"></i> Clear all responses
+    </button>
+  </div>
+
+  <div id="res-content"></div>
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+// ── Constants ────────────────────────────────────────
+const STORAGE_KEY = 'dx_expert_v5';
+const REQUIRED = ['erole','eyears','esam','q1','q3','q4','q5','q6','q7','q8','q9','q10','q11','q12','q13'];
+const lkVals = {lk1:0, lk2:0, lk3:0, lk4:0};
+
+// My reference answers for comparison
+const MY = {
+  q1_ssl_grade:'A+', q3_cookies:'partial', q4_xframe:'yes', q5_csp:'weak',
+  q6_blood_glucose:'rejected', q7_insulin:'rejected', q8_carbs:'accepted',
+  q9_chars:'prevented', q10_high_alert:'yes', q11_low_alert:'yes',
+  q12_bluetooth:'yes', q13_wifi:'no'
+};
+
+const LABELS = {
+  name:'Expert name', role:'Area of expertise', years:'Years of experience',
+  samd_exp:'SaMD experience', q1_ssl_grade:'SSL Labs grade',
+  q2_tls_versions:'TLS versions supported', q3_cookies:'Cookie security flags',
+  q4_xframe:'X-Frame-Options present', q5_csp:'CSP quality',
+  conf_tests12:'Confidence — Tests 1&2 (1–5)',
+  q6_blood_glucose:'Blood glucose validation', q7_insulin:'Insulin validation',
+  q8_carbs:'Carbs impossible values', q9_chars:'Character prevention',
+  conf_test3:'Confidence — Test 3 (1–5)',
+  q10_high_alert:'High glucose alert', q11_low_alert:'Low glucose alert',
+  q12_bluetooth:'Bluetooth off — notification', q13_wifi:'Wi-Fi off — notification',
+  conf_test4:'Confidence — Test 4 (1–5)',
+  overall_rating:'Overall security rating (1–5)', q_align:'Aligns with CE-mark expectations',
+  notes:'Additional comments', ts:'Submission timestamp'
+};
+
+// Formspree endpoint hardcoded
+
+// ── Likert ───────────────────────────────────────────
+function setLk(id, v) {
+  lkVals[id] = v;
+  document.querySelectorAll('#' + id + ' .lk-btn').forEach((b, i) =>
+    b.classList.toggle('sel', i + 1 === v));
+  upd();
+}
+
+// ── Progress ─────────────────────────────────────────
+function upd() {
+  const filled = REQUIRED.filter(k => {
+    const e = document.getElementById(k);
+    return e && e.value;
+  }).length;
+  const pct = Math.round((filled / REQUIRED.length) * 100);
+  document.getElementById('prog').style.width = pct + '%';
+  document.getElementById('prog-txt').textContent =
+    filled + ' of ' + REQUIRED.length + ' required fields completed';
+}
+
+// ── Validate ─────────────────────────────────────────
+function validate() {
+  return REQUIRED.every(k => { const e = document.getElementById(k); return e && e.value; });
+}
+
+// ── Submit ───────────────────────────────────────────
+async function submitForm() {
+  document.getElementById('err-msg').style.display = 'none';
+  document.getElementById('send-err').style.display = 'none';
+
+  if (!validate()) {
+    document.getElementById('err-msg').style.display = 'block';
+    window.scrollTo({ top: document.getElementById('err-msg').offsetTop - 20, behavior: 'smooth' });
+    return;
+  }
+
+  const btn = document.getElementById('sub-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="ti ti-loader"></i> Sending...';
+
+  const tls = [];
+  ['tls13','tls12','tls11','tls10'].forEach(k => {
+    if (document.getElementById(k).checked) tls.push(k.replace('tls', 'TLS '));
+  });
+
+  const data = {
+    ts: new Date().toISOString(),
+    name: document.getElementById('ename').value.trim() || 'Anonymous',
+    role: document.getElementById('erole').value,
+    years: document.getElementById('eyears').value,
+    samd_exp: document.getElementById('esam').value,
+    q1_ssl_grade: document.getElementById('q1').value,
+    q2_tls_versions: tls.join(', ') || 'None selected',
+    q3_cookies: document.getElementById('q3').value,
+    q4_xframe: document.getElementById('q4').value,
+    q5_csp: document.getElementById('q5').value,
+    conf_tests12: lkVals.lk1 || 'Not rated',
+    q6_blood_glucose: document.getElementById('q6').value,
+    q7_insulin: document.getElementById('q7').value,
+    q8_carbs: document.getElementById('q8').value,
+    q9_chars: document.getElementById('q9').value,
+    conf_test3: lkVals.lk2 || 'Not rated',
+    q10_high_alert: document.getElementById('q10').value,
+    q11_low_alert: document.getElementById('q11').value,
+    q12_bluetooth: document.getElementById('q12').value,
+    q13_wifi: document.getElementById('q13').value,
+    conf_test4: lkVals.lk3 || 'Not rated',
+    overall_rating: lkVals.lk4 || 'Not rated',
+    q_align: document.getElementById('q_align').value,
+    notes: document.getElementById('notes').value
+  };
+
+  // Save locally
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) {}
+  saved.push(data);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+
+  // Send to Formspree
+  const ep = 'https://formspree.io/f/mlgygygy';
+  if (ep) {
+    try {
+      const res = await fetch(ep, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) throw new Error('Formspree error');
+    } catch(e) {
+      document.getElementById('send-err').style.display = 'block';
+      btn.disabled = false;
+      btn.innerHTML = '<i class="ti ti-send"></i> Submit assessment';
+      return;
+    }
+  }
+
+  document.getElementById('form-view').style.display = 'none';
+  document.getElementById('success-view').style.display = 'block';
+}
+
+// ── Tab switching ─────────────────────────────────────
+function showTab(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'results') renderResults();
+}
+
+// ── Render Results ────────────────────────────────────
+function renderResults() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) {}
+  const el = document.getElementById('res-content');
+  const sb = document.getElementById('stat-bar');
+
+  if (!saved.length) {
+    sb.innerHTML = '';
+    el.innerHTML = '<div class="empty"><i class="ti ti-users" style="font-size:32px;display:block;margin-bottom:8px"></i>No expert responses yet.<br>Share this file with your experts.</div>';
+    return;
+  }
+
+  // Stats
+  const n = saved.length;
+  const avgRating = (saved.reduce((a,r) => a + (Number(r.overall_rating)||0), 0) / n).toFixed(1);
+  const matchKeys = Object.keys(MY);
+  const agreements = saved.map(r => {
+    const matches = matchKeys.filter(k => r[k] === MY[k]).length;
+    return Math.round((matches / matchKeys.length) * 100);
+  });
+  const avgAgreement = Math.round(agreements.reduce((a,b) => a+b, 0) / n);
+
+  sb.innerHTML = `
+    <div class="stat"><div class="stat-num">${n}</div><div class="stat-label">Responses</div></div>
+    <div class="stat"><div class="stat-num">${avgRating}/5</div><div class="stat-label">Avg. security rating</div></div>
+    <div class="stat"><div class="stat-num">${avgAgreement}%</div><div class="stat-label">Avg. agreement with researcher</div></div>
+  `;
+
+  // Response cards
+  let h = '';
+  saved.forEach((r, i) => {
+    const agr = agreements[i];
+    h += `<div class="resp-card">
+      <div class="resp-name"><i class="ti ti-user" style="font-size:14px;vertical-align:-2px;margin-right:5px"></i>${r.name}</div>
+      <div class="resp-meta">${r.role} · ${r.years} · SaMD: ${r.samd_exp} · ${new Date(r.ts).toLocaleString()} · Agreement: <strong>${agr}%</strong></div>`;
+
+    Object.keys(LABELS).filter(k => k !== 'ts' && k !== 'name').forEach(k => {
+      const val = r[k] || '—';
+      const hasRef = !!MY[k];
+      const match = MY[k] === val;
+      const badge = hasRef ? `<span class="badge ${match ? 'b-match' : 'b-diff'}">${match ? '✓ match' : '✗ differs'}</span>` : '';
+      h += `<div class="resp-row"><span class="resp-key">${LABELS[k]||k}</span><span class="resp-val">${val}${badge}</span></div>`;
+    });
+    h += `</div>`;
+  });
+  el.innerHTML = h;
+}
+
+// ── Export Excel ──────────────────────────────────────
+function exportExcel() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) {}
+  if (!saved.length) { alert('No responses to export.'); return; }
+
+  // Build worksheet data
+  const headers = Object.keys(LABELS);
+  const rows = [headers.map(k => LABELS[k])]; // header row
+
+  saved.forEach(r => {
+    rows.push(headers.map(k => {
+      const v = r[k] || '';
+      if (k in MY) return `${v} ${MY[k]===v ? '[MATCH]' : '[DIFFERS]'}`;
+      return v;
+    }));
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+
+  // Column widths
+  ws['!cols'] = headers.map(k => ({ wch: Math.max(LABELS[k].length + 2, 18) }));
+
+  // Style header row
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let C = range.s.c; C <= range.e.c; C++) {
+    const cell = ws[XLSX.utils.encode_cell({ r: 0, c: C })];
+    if (cell) cell.s = { font: { bold: true }, fill: { fgColor: { rgb: 'D6E4F0' } } };
+  }
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Expert Responses');
+
+  // Summary sheet
+  const sumData = [
+    ['Summary', ''],
+    ['Total responses', saved.length],
+    ['Export date', new Date().toLocaleString()],
+    ['', ''],
+    ['Question', 'Researcher answer', 'Expert agreement %'],
+    ...Object.keys(MY).map(k => {
+      const matches = saved.filter(r => r[k] === MY[k]).length;
+      return [LABELS[k] || k, MY[k], Math.round((matches / saved.length) * 100) + '%'];
+    })
+  ];
+  const ws2 = XLSX.utils.aoa_to_sheet(sumData);
+  ws2['!cols'] = [{ wch: 35 }, { wch: 20 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Summary');
+
+  XLSX.writeFile(wb, `dexcom_expert_responses_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+// ── Export CSV ────────────────────────────────────────
+function exportCSV() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) {}
+  if (!saved.length) { alert('No responses to export.'); return; }
+  const keys = Object.keys(saved[0]);
+  const rows = [
+    keys.join(','),
+    ...saved.map(r => keys.map(k => `"${(r[k]||'').toString().replace(/"/g,'""')}"`).join(','))
+  ];
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `dexcom_expert_responses_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// ── Clear ─────────────────────────────────────────────
+function clearAll() {
+  if (confirm('Delete ALL expert responses? This cannot be undone.')) {
+    localStorage.removeItem(STORAGE_KEY);
+    renderResults();
+  }
+}
+
+// ── Export PDF ────────────────────────────────────
+function exportPDF() {
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) {}
+  if (!saved.length) { alert('No responses to export.'); return; }
+
+  const MY_LOCAL = {
+    q1_ssl_grade:'A+', q3_cookies:'partial', q4_xframe:'yes', q5_csp:'weak',
+    q6_blood_glucose:'rejected', q7_insulin:'rejected', q8_carbs:'accepted',
+    q9_chars:'prevented', q10_high_alert:'yes', q11_low_alert:'yes',
+    q12_bluetooth:'yes', q13_wifi:'no'
+  };
+
+  const LABELS_LOCAL = {
+    role:'Area of expertise', years:'Years of experience', samd_exp:'SaMD experience',
+    q1_ssl_grade:'SSL Labs grade', q2_tls_versions:'TLS versions',
+    q3_cookies:'Cookie security flags', q4_xframe:'X-Frame-Options',
+    q5_csp:'CSP quality', conf_tests12:'Confidence — Tests 1&2 (1-5)',
+    q6_blood_glucose:'Blood glucose validation', q7_insulin:'Insulin validation',
+    q8_carbs:'Carbs — impossible values', q9_chars:'Character prevention',
+    conf_test3:'Confidence — Test 3 (1-5)',
+    q10_high_alert:'High glucose alert', q11_low_alert:'Low glucose alert',
+    q12_bluetooth:'Bluetooth off — notification', q13_wifi:'Wi-Fi off — notification',
+    conf_test4:'Confidence — Test 4 (1-5)',
+    overall_rating:'Overall security rating (1-5)',
+    q_align:'Aligns with CE-mark expectations', notes:'Additional comments'
+  };
+
+  const n = saved.length;
+  const avgRating = (saved.reduce((a,r) => a + (Number(r.overall_rating)||0), 0) / n).toFixed(1);
+  const matchKeys = Object.keys(MY_LOCAL);
+  const agreements = saved.map(r => {
+    const matches = matchKeys.filter(k => r[k] === MY_LOCAL[k]).length;
+    return Math.round((matches / matchKeys.length) * 100);
+  });
+  const avgAgreement = Math.round(agreements.reduce((a,b)=>a+b,0)/n);
+
+  let cards = '';
+  saved.forEach((r, i) => {
+    const agr = agreements[i];
+    let rows = '';
+    Object.keys(LABELS_LOCAL).forEach(k => {
+      const val = r[k] || '—';
+      const hasRef = !!MY_LOCAL[k];
+      const match = MY_LOCAL[k] === val;
+      const badge = hasRef
+        ? `<span style="font-size:10px;padding:2px 7px;border-radius:4px;font-weight:600;margin-left:6px;background:${match?'#ebfbee':'#fff5f5'};color:${match?'#2f9e44':'#e03131'}">${match?'✓ match':'✗ differs'}</span>`
+        : '';
+      rows += `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #e9ecef;font-size:12px">
+        <span style="color:#6c757d">${LABELS_LOCAL[k]}</span>
+        <span style="font-weight:600;color:#212529;text-align:right">${val}${badge}</span>
+      </div>`;
+    });
+
+    cards += `<div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:18px;margin-bottom:18px;page-break-inside:avoid">
+      <div style="font-size:15px;font-weight:700;color:#212529;margin-bottom:4px">
+        ${r.name || 'Anonymous'}
+      </div>
+      <div style="font-size:11px;color:#6c757d;margin-bottom:14px">
+        ${r.role} · ${r.years} · SaMD: ${r.samd_exp} · ${new Date(r.ts).toLocaleString()} · Agreement: <strong>${agr}%</strong>
+      </div>
+      ${rows}
+    </div>`;
+  });
+
+  const win = window.open('','_blank');
+  win.document.write(`<!DOCTYPE html><html><head>
+    <meta charset="UTF-8">
+    <title>Dexcom Expert Survey — Results Report</title>
+    <style>
+      body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;margin:0;padding:30px;background:#f8f9fa;color:#212529}
+      @media print{body{background:#fff;padding:20px}.no-print{display:none}
+        @page{margin:15mm;size:A4}}
+    </style>
+  </head><body>
+    <div style="text-align:center;margin-bottom:28px;padding-bottom:20px;border-bottom:2px solid #dee2e6">
+      <div style="font-size:22px;font-weight:700;color:#212529;margin-bottom:6px">
+        Dexcom Security Evaluation — Expert Survey Results
+      </div>
+      <div style="font-size:13px;color:#6c757d">Generated: ${new Date().toLocaleString()}</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px">
+      <div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:16px;text-align:center">
+        <div style="font-size:28px;font-weight:700;color:#228be6">${n}</div>
+        <div style="font-size:11px;color:#6c757d;margin-top:4px">Total responses</div>
+      </div>
+      <div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:16px;text-align:center">
+        <div style="font-size:28px;font-weight:700;color:#228be6">${avgRating}/5</div>
+        <div style="font-size:11px;color:#6c757d;margin-top:4px">Avg. security rating</div>
+      </div>
+      <div style="background:#fff;border:1px solid #dee2e6;border-radius:10px;padding:16px;text-align:center">
+        <div style="font-size:28px;font-weight:700;color:#228be6">${avgAgreement}%</div>
+        <div style="font-size:11px;color:#6c757d;margin-top:4px">Avg. agreement with researcher</div>
+      </div>
+    </div>
+
+    ${cards}
+
+    <div class="no-print" style="text-align:center;margin-top:24px">
+      <button onclick="window.print()" style="padding:10px 28px;font-size:14px;font-weight:600;background:#228be6;color:#fff;border:none;border-radius:8px;cursor:pointer">
+        🖨 Print / Save as PDF
+      </button>
+    </div>
+  </body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 500);
+}
+
+</script>
+</body>
+</html>
